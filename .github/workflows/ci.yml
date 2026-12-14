@@ -1,0 +1,63 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+env:
+  QT_VERSION: "6.12.0"
+  AQT_VERSION: "==3.3.*"
+
+jobs:
+  macos:
+    name: macOS (arm64)
+    runs-on: macos-26
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          submodules: recursive
+
+      - name: Install Qt
+        uses: jurplel/install-qt-action@b344308e4483fc892e0d27b3cd1b173ebdd95f06 # v4
+        with:
+          version: ${{ env.QT_VERSION }}
+          host: mac
+          target: desktop
+          arch: clang_64
+          aqtversion: ${{ env.AQT_VERSION }}
+          modules: qtimageformats # icns, WebP, TIFF: what Kode bundles
+          cache: true
+
+      - name: Install tools
+        run: brew install ninja
+
+      - name: Kode's SDK
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: echo "KODESDK_DIR=$(tools/fetch-sdk.sh "$RUNNER_TEMP/sdk" | tail -n 1)" >> "$GITHUB_ENV"
+
+      - name: Configure
+        run: |
+          cmake -S . -B build -G Ninja \
+            -DCMAKE_PREFIX_PATH="$QT_ROOT_DIR" \
+            -DCMAKE_BUILD_TYPE=Release \
+            -DCMAKE_OSX_ARCHITECTURES=arm64 \
+            -DKodeSdk_DIR="$KODESDK_DIR"
+
+      - name: Build
+        run: cmake --build build
+
+      - name: Test
+        run: ctest --test-dir build --output-on-failure
+
+      - name: Lint QML
+        run: cmake --build build --target all_qmllint 2>&1 | tee qmllint.log; ! grep -q 'Warning:' qmllint.log
+
+      - name: Package
+        run: cmake --build build --target package-plugin
+      - uses: actions/upload-artifact@v4
+        with:
+          name: kode-plugin-${{ github.event.repository.name }}-${{ github.sha }}
+          path: build/kode-plugin-*.zip
+          if-no-files-found: error

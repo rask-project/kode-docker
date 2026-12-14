@@ -1,0 +1,62 @@
+{
+  "id": "docker",
+  "name": "Docker",
+  "version": "0.1.0",
+  "description": "Build a CMake project in a Docker container: New Docker Configuration (an image or a Dockerfile, its platform, the compiler and Qt found in it) for the CMake plugin, whose configure, build, tests and Run then go through the project's container, here or on an SSH folder's host; the project's containers in a panel page, a terminal in one (Konsoll's); Dockerfiles linted with hadolint.",
+  "repository": "https://github.com/rask-project/kode-docker",
+  "license": "MIT",
+  "sdk": "1.19",
+  "module": "KodePlugins.Docker",
+  "icon": "shippingbox",
+  "service": "Service",
+  "activation": {
+    "folderContains": [
+      "CMakeLists.txt"
+    ],
+    "commands": [
+      "docker.removeContainers",
+      "docker.openTerminal"
+    ]
+  },
+  "contributes": {
+    "commands": [
+      {
+        "id": "docker.openTerminal",
+        "title": "Open Terminal in Container",
+        "icon": "apple.terminal",
+        "menu": "Tools"
+      },
+      {
+        "id": "docker.removeContainers",
+        "title": "Remove Docker Containers",
+        "icon": "trash",
+        "menu": "Tools"
+      }
+    ],
+    "panelPages": [
+      {
+        "component": "ContainersPage",
+        "title": "Containers",
+        "icon": "shippingbox",
+        "at": "bottom",
+        "folderContains": [
+          "CMakeLists.txt"
+        ]
+      }
+    ],
+    "linters": [
+      {
+        "syntax": "Dockerfile",
+        "command": "sh -c \"command -v hadolint >/dev/null || exit 0; hadolint --no-color --no-fail -f gnu \"\"\"$1\"\"\" | sed -E 's/^hadolint:([^:]+:[0-9]+): ([A-Z]+[0-9]+) ([a-z]+): (.*)$/\\1: \\3: \\4 [\\2]/'\" hadolint {file}"
+      }
+    ],
+    "settings": [
+      {
+        "key": "command",
+        "title": "Docker's command (docker, podman)",
+        "type": "string",
+        "default": "docker"
+      }
+    ]
+  }
+}

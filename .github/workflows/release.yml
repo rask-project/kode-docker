@@ -1,0 +1,76 @@
+name: Release
+
+# Push a tag matching kode-plugin.json's version (git tag v0.1.0 && git push
+# origin v0.1.0): builds, tests and publishes the plugin's zip on a GitHub
+# Release, with its SHA-256 (what Kode's plugin index lists).
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: write
+
+env:
+  QT_VERSION: "6.12.0"
+  AQT_VERSION: "==3.3.*"
+
+jobs:
+  release:
+    name: Build and publish (macOS arm64)
+    runs-on: macos-26
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          submodules: recursive
+
+      - name: The tag is the manifest's version
+        run: |
+          VERSION=$(jq -r .version kode-plugin.json)
+          if [ "v$VERSION" != "$GITHUB_REF_NAME" ]; then
+            echo "::error::kode-plugin.json says $VERSION, the tag is $GITHUB_REF_NAME."
+            exit 1
+          fi
+
+      - name: Install Qt
+        uses: jurplel/install-qt-action@b344308e4483fc892e0d27b3cd1b173ebdd95f06 # v4
+        with:
+          version: ${{ env.QT_VERSION }}
+          host: mac
+          target: desktop
+          arch: clang_64
+          aqtversion: ${{ env.AQT_VERSION }}
+          modules: qtimageformats # icns, WebP, TIFF: what Kode bundles
+          cache: true
+
+      - name: Install tools
+        run: brew install ninja
+
+      - name: Kode's SDK
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: echo "KODESDK_DIR=$(tools/fetch-sdk.sh "$RUNNER_TEMP/sdk" | tail -n 1)" >> "$GITHUB_ENV"
+
+      - name: Build, test, package
+        run: |
+          cmake -S . -B build -G Ninja \
+            -DCMAKE_PREFIX_PATH="$QT_ROOT_DIR" \
+            -DCMAKE_BUILD_TYPE=Release \
+            -DCMAKE_OSX_ARCHITECTURES=arm64 \
+            -DKodeSdk_DIR="$KODESDK_DIR"
+          cmake --build build
+          ctest --test-dir build --output-on-failure
+          cmake --build build --target package-plugin
+          mkdir out
+          cp build/kode-plugin-*.zip out/
+          (cd out && shasum -a 256 kode-plugin-* > SHA256SUMS.txt)
+
+      - name: Publish GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          FLAGS=(--latest)
+          if [[ "$GITHUB_REF_NAME" == *-* ]]; then FLAGS=(--prerelease --latest=false); fi
+          # Titled by the manifest's name ("Images 0.2.0").
+          NAME=$(jq -r .name kode-plugin.json)
+          gh release create "$GITHUB_REF_NAME" out/* "${FLAGS[@]}" \
+            --title "$NAME ${GITHUB_REF_NAME#v}" --generate-notes

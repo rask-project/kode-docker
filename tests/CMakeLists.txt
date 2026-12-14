@@ -1,0 +1,5 @@
+qt_add_executable(tst_docker tst_docker.cpp)
+target_link_libraries(tst_docker PRIVATE docker_core Qt6::Test)
+target_compile_options(tst_docker PRIVATE -fno-exceptions)
+add_test(NAME tst_docker COMMAND tst_docker)
+target_compile_definitions(tst_docker PRIVATE KODE_DOCKER_MANIFEST="${PROJECT_SOURCE_DIR}/kode-plugin.json")
